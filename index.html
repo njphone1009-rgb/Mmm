@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>قائمة الطعام — متصل بـ Supabase</title>
+<title>قائمة الطعام — أوضاع متعددة + سلة + طيران</title>
 
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Cairo:wght@300;400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -21,10 +21,12 @@
   <div class="cart-title">سلة المشتريات</div>
   <div class="cart-items" id="cartItems"></div>
 
+  <!-- total -->
   <div style="text-align:center; margin:15px 0; color:var(--gold); font-size:20px;">
       المجموع: <strong id="cartTotal">0 ر.س</strong>
   </div>
 
+  <!-- order type -->
   <div class="order-type-box" style="margin:15px 0; padding:12px; border:1px solid rgba(255,255,255,0.08); border-radius:10px;">
     <div style="color:var(--gold); font-size:18px; font-weight:700; margin-bottom:8px;">نوع الطلب</div>
 
@@ -53,10 +55,7 @@
 
 <header>قائمة الطعام — أوضاع متعددة</header>
 
-<div class="section-slider" id="sections">
-  <!-- الكل ثابت -->
-  <button class="section-btn active" data-section="all">الكل</button>
-</div>
+<div class="section-slider" id="sections"></div>
 
 <div class="controls">
   <div style="flex:1"></div>
@@ -66,247 +65,6 @@
 
 <div id="meals" class="meals mode-grid"></div>
 
-<!-- Supabase JS -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-
-<script>
-/* --- إعداد Supabase — استبدل إذا أردت مفاتيحك الخاصة --- */
-const SUPABASE_URL = "https://ztwbgqkxmdhpzqhnefty.supabase.co";
-const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inp0d2JncWt4bWRocHpxaG5lZnR5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQwMTQwMDEsImV4cCI6MjA3OTU5MDAwMX0.6W_V9v5VxQpPfv65Ygc51-m7G1Z8sl8fx1B8bWyA6Xg";
-
-const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
-
-/* صورة افتراضية */
-const IMAGE = "https://via.placeholder.com/800x600?text=No+Image";
-
-/* VIEWS */
-const views = [
-  { cls:'mode-grid', label:'Grid 2×2' },
-  { cls:'mode-grid3', label:'Grid 3×3' },
-  { cls:'mode-row', label:'صف كامل' },
-  { cls:'mode-slider', label:'Slider أفقي' },
-  { cls:'mode-circle', label:'Circle Cards' },
-  { cls:'mode-mag', label:'Magazine' },
-  { cls:'mode-luxury', label:'Luxury Cards' },
-  { cls:'mode-crystal', label:'Crystal Cards' }
-];
-
-let viewIndex = 0;
-let currentSection = "all";
-let cart = [];
-
-const mealsDiv = document.getElementById('meals');
-const viewNameEl = document.getElementById('viewName');
-
-/* fetch categories */
-async function fetchCategories(){
-  const { data, error } = await supabase.from('categories').select('*').order('id', { ascending: true });
-  if(error){ console.error(error); return []; }
-  return data || [];
-}
-
-/* fetch products */
-async function fetchProductsByCategory(catId){
-  if(catId === "all") {
-    const { data, error } = await supabase.from('products').select('*').order('created_at', { ascending: false });
-    if(error){ console.error(error); return []; }
-    return data || [];
-  } else {
-    const { data, error } = await supabase.from('products').select('*').eq('category_id', catId).order('created_at', { ascending: false });
-    if(error){ console.error(error); return []; }
-    return data || [];
-  }
-}
-
-/* render sections with 'all' first */
-async function renderSections(){
-  const secDiv = document.getElementById('sections');
-  secDiv.innerHTML = `<button class="section-btn active" data-section="all">الكل</button>`;
-  const cats = await fetchCategories();
-  cats.forEach((c)=>{
-    const btn = document.createElement('button');
-    btn.className = 'section-btn';
-    btn.dataset.section = c.id;
-    btn.textContent = c.name;
-    secDiv.appendChild(btn);
-  });
-}
-
-/* render meals */
-async function renderMeals(){
-  const arr = await fetchProductsByCategory(currentSection);
-  mealsDiv.innerHTML = '';
-  arr.forEach((m)=>{
-    const card = document.createElement('div');
-    card.className = 'meal';
-    const img = m.image_url && m.image_url.length ? m.image_url : IMAGE;
-    card.innerHTML = `
-      <div class="img"><img src="${img}"></div>
-      <div class="info">
-        <h3>${escapeHtml(m.name)}</h3>
-        <div class="price">${Number(m.price).toFixed(2)} ر.س</div>
-        <button class="add-to-cart" data-name="${escapeHtml(m.name)}" data-price="${Number(m.price)}">إضافة للسلة</button>
-      </div>
-    `;
-    mealsDiv.appendChild(card);
-  });
-  applyViewClass();
-}
-
-function escapeHtml(text){ if(!text && text!==0) return ""; return String(text).replace(/[&<>"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; }); }
-
-function applyViewClass(){ mealsDiv.className = 'meals ' + views[viewIndex].cls; viewNameEl.textContent = views[viewIndex].label; }
-
-document.getElementById('toggleView').addEventListener('click', ()=>{
-  viewIndex = (viewIndex + 1) % views.length;
-  applyViewClass();
-});
-
-/* section click (delegation) */
-document.getElementById('sections').addEventListener('click', (e)=>{
-  if(!e.target.classList.contains('section-btn')) return;
-  document.querySelector('.section-btn.active')?.classList.remove('active');
-  e.target.classList.add('active');
-  currentSection = e.target.dataset.section;
-  renderMeals();
-});
-
-/* FLY ANIMATION */
-function flyToCart(imgEl, done){
-  try{
-    const cartBtn = document.getElementById('openCart');
-    const a = imgEl.getBoundingClientRect();
-    const b = cartBtn.getBoundingClientRect();
-
-    const clone = imgEl.cloneNode(true);
-    clone.className = "flying-clone";
-    clone.style.left = a.left+"px";
-    clone.style.top = a.top+"px";
-    clone.style.width = a.width+"px";
-    clone.style.height = a.height+"px";
-    document.body.appendChild(clone);
-
-    const tx = b.left + b.width/2 - (a.left + a.width/2);
-    const ty = b.top + b.height/2 - (a.top + a.height/2);
-
-    requestAnimationFrame(()=>{
-      clone.style.transform = `translate(${tx}px,${ty}px) scale(.2)`;
-      clone.style.opacity = ".5";
-    });
-
-    clone.addEventListener('transitionend', ()=>{
-      clone.remove();
-      done();
-    }, {once:true});
-  }catch(err){
-    done();
-  }
-}
-
-/* cart handling */
-document.addEventListener('click', (e)=>{
-  if(e.target.classList.contains('add-to-cart')){
-    const name = e.target.dataset.name;
-    const price = Number(e.target.dataset.price);
-    const card = e.target.closest('.meal');
-    const imgEl = card.querySelector('.img img');
-
-    const found = cart.find(it=>it.name===name);
-    if(found){
-      found.qty++;
-      updateCartUI();
-      return;
-    }
-
-    flyToCart(imgEl, ()=>{
-      cart.push({name, price, qty:1});
-      updateCartUI();
-    });
-  }
-
-  if(e.target.classList.contains('qty-btn')){
-    const idx = Number(e.target.dataset.index);
-    const op = e.target.dataset.op;
-    if(op==="plus") cart[idx].qty++;
-    if(op==="minus"){ cart[idx].qty--; if(cart[idx].qty<=0) cart.splice(idx,1); }
-    updateCartUI();
-  }
-
-  if(e.target.classList.contains('remove')){
-    const idx = Number(e.target.dataset.index);
-    cart.splice(idx,1);
-    updateCartUI();
-  }
-});
-
-function updateCartUI(){
-  const itemsDiv = document.getElementById('cartItems');
-  const countEl = document.getElementById('cartCount');
-  const totalEl = document.getElementById('cartTotal');
-  itemsDiv.innerHTML = '';
-  countEl.textContent = cart.length;
-  let total = 0;
-  cart.forEach((item,idx)=>{
-    total += item.price * item.qty;
-    const row = document.createElement('div');
-    row.className = 'cart-item';
-    row.innerHTML = `
-      <div>
-        <strong>${escapeHtml(item.name)}</strong><br>
-        <span>${Number(item.price).toFixed(2)} ر.س × ${item.qty}</span>
-      </div>
-      <div style="display:flex; flex-direction:column; gap:6px;">
-        <div style="display:flex; gap:6px;">
-          <button class="qty-btn" data-op="plus" data-index="${idx}">+</button>
-          <button class="qty-btn" data-op="minus" data-index="${idx}">−</button>
-        </div>
-        <div class="remove" data-index="${idx}" style="color:var(--gold); cursor:pointer;">حذف</div>
-      </div>
-    `;
-    itemsDiv.appendChild(row);
-  });
-  totalEl.textContent = total.toFixed(2) + " ر.س";
-}
-
-/* cart sidebar open/close */
-document.getElementById('openCart').addEventListener('click', ()=>{
-  document.getElementById('cartSidebar').classList.add('open');
-  document.getElementById('cartOverlay').classList.add('show');
-});
-document.getElementById('cartOverlay').addEventListener('click', ()=>{
-  document.getElementById('cartSidebar').classList.remove('open');
-  document.getElementById('cartOverlay').classList.remove('show');
-});
-document.getElementById('clearCart').addEventListener('click', ()=>{ cart=[]; updateCartUI(); });
-document.getElementById('checkout').addEventListener('click', ()=>{
-  if(cart.length===0) return alert("السلة فارغة!");
-  const orderType = document.querySelector('input[name="orderType"]:checked').value;
-  if(orderType === "table"){
-    const tableNum = document.getElementById('tableNumber').value.trim();
-    if(tableNum === ""){ alert("الرجاء إدخال رقم الطاولة"); return; }
-    alert("تم إتمام طلب طاولة رقم " + tableNum + " بنجاح 🎉");
-  } else {
-    alert("تم إتمام طلب سفري بنجاح 🎉");
-  }
-  cart=[];
-  updateCartUI();
-});
-
-/* show/hide table number */
-document.querySelectorAll('input[name="orderType"]').forEach(r=>{
-  r.addEventListener('change', ()=>{
-    const isTable = document.querySelector('input[name="orderType"]:checked').value === "table";
-    document.getElementById('tableNumberWrap').style.display = isTable ? "block" : "none";
-  });
-});
-
-/* init */
-(async ()=>{
-  await renderSections();
-  await renderMeals();
-  updateCartUI();
-})();
-</script>
-
+<script src="script.js"></script>
 </body>
 </html>
